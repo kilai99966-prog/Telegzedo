@@ -184,8 +184,7 @@ wss.on('connection', (ws, req) => {
 });
 
 // ========== HTML ==========
-app.get('/', (req, res) => {
-  res.send(`
+const htmlCode = `
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -324,53 +323,34 @@ async function api(path, opts = {}) { const headers = { ...(opts.headers || {}) 
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = n => (n || '?').trim().slice(0, 2).toUpperCase();
 const fmtTime = ts => new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-const avatarHtml = (u, cls = 'avatar small') => u.avatar ? `<div class="${cls}" style="background-image:url(${u.avatar})"></div>` : `<div class="${cls}">${initials(u.name || u.username)}</div>`;
+const avatarHtml = (u, cls = 'avatar small') => u.avatar ? '<div class="' + cls + '" style="background-image:url(' + u.avatar + ')"></div>' : '<div class="' + cls + '">' + initials(u.name || u.username) + '</div>';
 
 $('tabLogin').onclick = () => { $('tabLogin').classList.add('active'); $('tabRegister').classList.remove('active'); $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden'); };
 $('tabRegister').onclick = () => { $('tabRegister').classList.add('active'); $('tabLogin').classList.remove('active'); $('registerForm').classList.remove('hidden'); $('loginForm').classList.add('hidden'); };
 $('loginBtn').onclick = async () => { try { const d = await api('/login', { method: 'POST', body: JSON.stringify({ username: $('loginUsername').value, password: $('loginPassword').value }) }); state.token = d.token; localStorage.setItem('token', d.token); state.user = d.user; enterApp(); } catch (e) { $('loginError').textContent = e.message; } };
 $('registerBtn').onclick = async () => { try { const d = await api('/register', { method: 'POST', body: JSON.stringify({ username: $('regUsername').value, name: $('regName').value, password: $('regPassword').value }) }); state.token = d.token; localStorage.setItem('token', d.token); state.user = d.user; enterApp(); } catch (e) { $('regError').textContent = e.message; } };
 async function enterApp() { $('authScreen').classList.add('hidden'); $('app').classList.remove('hidden'); renderMyProfile(); connectWS(); loadChats(); }
-function renderMyProfile() { $('myAvatar').outerHTML = avatarHtml(state.user, 'avatar small') + ''; $('myAvatar').id = 'myAvatar'; $('myName').textContent = state.user.name; $('myUsername').textContent = '@' + state.user.username; }
-function connectWS() { state.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}?token=${state.token}`); state.ws.onmessage = e => { const d = JSON.parse(e.data); if (d.type === 'new_message') { if (d.message.chatId === state.currentChatId) { state.messages.push(d.message); appendMsg(d.message); scrollBottom(); } loadChats(); } if (d.type === 'message_deleted') { if (d.chatId === state.currentChatId) { state.messages = state.messages.filter(m => m.id !== d.messageId); renderMsgs(); } } if (d.type === 'message_edited') { if (d.message.chatId === state.currentChatId) { state.messages = state.messages.map(m => m.id === d.message.id ? d.message : m); renderMsgs(); } } }; state.ws.onclose = () => setTimeout(connectWS, 2000); }
+function renderMyProfile() { $('myAvatar').outerHTML = avatarHtml(state.user, 'avatar small'); $('myAvatar').id = 'myAvatar'; $('myName').textContent = state.user.name; $('myUsername').textContent = '@' + state.user.username; }
+function connectWS() { state.ws = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '?token=' + state.token); state.ws.onmessage = e => { const d = JSON.parse(e.data); if (d.type === 'new_message') { if (d.message.chatId === state.currentChatId) { state.messages.push(d.message); appendMsg(d.message); scrollBottom(); } loadChats(); } if (d.type === 'message_deleted') { if (d.chatId === state.currentChatId) { state.messages = state.messages.filter(m => m.id !== d.messageId); renderMsgs(); } } if (d.type === 'message_edited') { if (d.message.chatId === state.currentChatId) { state.messages = state.messages.map(m => m.id === d.message.id ? d.message : m); renderMsgs(); } } }; state.ws.onclose = () => setTimeout(connectWS, 2000); }
 async function loadChats() { try { const d = await api('/chats'); state.chats = d.chats; renderChats(); } catch {} }
-function renderChats() { $('chatList').innerHTML = ''; state.chats.forEach(c => { const el = document.createElement('div'); el.className = 'chat-item' + (c.id === state.currentChatId ? ' active' : ''); el.onclick = () => openChat(c.id); el.innerHTML = avatarHtml(c, 'avatar small') + `<div class="chat-meta"><div class="chat-title-row"><span>${esc(c.name)} ${c.type === 'channel' ? '📢' : c.type === 'group' ? '👥' : ''}</span></div><div class="last-msg">${esc(c.lastMessage?.text || 'Нет сообщений')}</div></div>`; $('chatList').appendChild(el); }); }
-async function openChat(id, silent = false) { try { const d = await api('/chats/' + id); state.currentChatId = id; state.currentChat = d.chat; if (!silent) { $('emptyChat').classList.add('hidden'); $('chatView').classList.remove('hidden'); const m = await api('/chats/' + id + '/messages'); state.messages = m.messages; } $('chatName').textContent = d.chat.name; $('chatType').textContent = d.chat.type === 'channel' ? 'Канал' : d.chat.type === 'group' ? 'Группа' : 'Личный чат'; $('chatAvatar').outerHTML = avatarHtml(d.chat, 'avatar small') + ''; $('chatAvatar').id = 'chatAvatar'; renderMsgs(); $('app').classList.add('chat-open'); $('chatArea').classList.add('active'); } catch (e) { console.error(e); } }
+function renderChats() { $('chatList').innerHTML = ''; state.chats.forEach(c => { const el = document.createElement('div'); el.className = 'chat-item' + (c.id === state.currentChatId ? ' active' : ''); el.onclick = () => openChat(c.id); el.innerHTML = avatarHtml(c, 'avatar small') + '<div class="chat-meta"><div class="chat-title-row"><span>' + esc(c.name) + (c.type === 'channel' ? ' 📢' : c.type === 'group' ? ' 👥' : '') + '</span></div><div class="last-msg">' + esc(c.lastMessage?.text || 'Нет сообщений') + '</div></div>'; $('chatList').appendChild(el); }); }
+async function openChat(id, silent = false) { try { const d = await api('/chats/' + id); state.currentChatId = id; state.currentChat = d.chat; if (!silent) { $('emptyChat').classList.add('hidden'); $('chatView').classList.remove('hidden'); const m = await api('/chats/' + id + '/messages'); state.messages = m.messages; } $('chatName').textContent = d.chat.name; $('chatType').textContent = d.chat.type === 'channel' ? 'Канал' : d.chat.type === 'group' ? 'Группа' : 'Личный чат'; $('chatAvatar').outerHTML = avatarHtml(d.chat, 'avatar small'); $('chatAvatar').id = 'chatAvatar'; renderMsgs(); $('app').classList.add('chat-open'); $('chatArea').classList.add('active'); } catch (e) { console.error(e); } }
 function renderMsgs() { $('messages').innerHTML = ''; state.messages.forEach(appendMsg); scrollBottom(); }
-function appendMsg(m) { const own = m.senderId === state.user.id; const row = document.createElement('div'); row.className = 'msg-row' + (own ? ' own' : ''); const bubble = document.createElement('div'); bubble.className = 'msg-bubble'; if (!own) bubble.innerHTML += `<div class="msg-sender" onclick="showUser('${m.senderId}')">${esc(state.currentChat.members.find(x => x.id === m.senderId)?.name || 'User')}</div>`; bubble.innerHTML += `<div>${esc(m.text)}</div><div class="msg-meta">${fmtTime(m.createdAt)} ${m.edited ? '(изм.)' : ''}</div>`; bubble.onclick = () => { if (own) editMsg(m); }; row.appendChild(bubble); $('messages').appendChild(row); }
+function appendMsg(m) { const own = m.senderId === state.user.id; const row = document.createElement('div'); row.className = 'msg-row' + (own ? ' own' : ''); const bubble = document.createElement('div'); bubble.className = 'msg-bubble'; if (!own) bubble.innerHTML += '<div class="msg-sender" onclick="showUser(\'' + m.senderId + '\')">' + esc(state.currentChat.members.find(x => x.id === m.senderId)?.name || 'User') + '</div>'; bubble.innerHTML += '<div>' + esc(m.text) + '</div><div class="msg-meta">' + fmtTime(m.createdAt) + (m.edited ? ' (изм.)' : '') + '</div>'; bubble.onclick = () => { if (own) editMsg(m); }; row.appendChild(bubble); $('messages').appendChild(row); }
 function scrollBottom() { $('messages').scrollTop = $('messages').scrollHeight; }
 $('sendBtn').onclick = () => { const v = $('messageInput').value.trim(); if (!v) return; state.ws.send(JSON.stringify({ type: 'send_message', chatId: state.currentChatId, text: v })); $('messageInput').value = ''; };
-$('searchInput').oninput = async (e) => { const q = e.target.value.trim(); if (!q) return $('searchResults').classList.add('hidden'); const d = await api('/search?q=' + encodeURIComponent(q)); $('searchResults').innerHTML = d.users.map(u => `<div class="search-result-item" onclick="showUser('${u.id}')">${avatarHtml(u, 'avatar small')}<div><b>${esc(u.name)}</b><br><span style="color:var(--sub);font-size:12px">@${u.username}</span></div></div>`).join(''); $('searchResults').classList.remove('hidden'); };
+$('searchInput').oninput = async (e) => { const q = e.target.value.trim(); if (!q) return $('searchResults').classList.add('hidden'); const d = await api('/search?q=' + encodeURIComponent(q)); $('searchResults').innerHTML = d.users.map(u => '<div class="search-result-item" onclick="showUser(\'' + u.id + '\')">' + avatarHtml(u, 'avatar small') + '<div><b>' + esc(u.name) + '</b><br><span style="color:var(--sub);font-size:12px">@' + u.username + '</span></div></div>').join(''); $('searchResults').classList.remove('hidden'); };
 async function startDm(id) { const d = await api('/dm/' + id, { method: 'POST' }); closeModal(); $('searchResults').classList.add('hidden'); $('searchInput').value = ''; loadChats(); openChat(d.chat.id); }
 function closeChat() { $('app').classList.remove('chat-open'); $('chatArea').classList.remove('active'); }
 
-// --- МОДАЛКИ И НАСТРОЙКИ ---
-function openModal(html) { $('modalRoot').innerHTML = `<div class="modal" onclick="if(event.target===this)closeModal()"><div class="modal-content">${html}</div></div>`; }
+function openModal(html) { $('modalRoot').innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="modal-content">' + html + '</div></div>'; }
 function closeModal() { $('modalRoot').innerHTML = ''; }
 
 function showMyProfile() {
-  openModal(`
-    <h3>Мой профиль</h3>
-    <div style="text-align:center;margin:15px 0;">${avatarHtml(state.user, 'avatar')}</div>
-    <div class="menu-list">
-      <button class="menu-item" onclick="editProfile()">✏️ Редактировать профиль</button>
-      <button class="menu-item" onclick="showSettings()">⚙️ Настройки</button>
-      <button class="menu-item danger" onclick="logout()">🚪 Выйти</button>
-    </div>
-  `);
+  openModal('<h3>Мой профиль</h3><div style="text-align:center;margin:15px 0;">' + avatarHtml(state.user, 'avatar') + '</div><div class="menu-list"><button class="menu-item" onclick="editProfile()">✏️ Редактировать профиль</button><button class="menu-item" onclick="showSettings()">⚙️ Настройки</button><button class="menu-item danger" onclick="logout()">🚪 Выйти</button></div>');
 }
 function editProfile() {
-  openModal(`
-    <h3>Редактировать</h3>
-    <div class="auth-form">
-      <label>Аватар</label><input type="file" id="editAvatar" accept="image/*">
-      <label>Имя</label><input type="text" id="editName" value="${esc(state.user.name)}">
-      <label>Юзернейм</label><input type="text" id="editUsername" value="${esc(state.user.username)}">
-      <label>О себе</label><textarea id="editBio">${esc(state.user.bio || '')}</textarea>
-      <button class="btn-primary" onclick="saveProfile()">Сохранить</button>
-      <button class="btn-primary" style="background:rgba(255,255,255,0.1)" onclick="closeModal()">Отмена</button>
-    </div>
-  `);
+  openModal('<h3>Редактировать</h3><div class="auth-form"><label>Аватар</label><input type="file" id="editAvatar" accept="image/*"><label>Имя</label><input type="text" id="editName" value="' + esc(state.user.name) + '"><label>Юзернейм</label><input type="text" id="editUsername" value="' + esc(state.user.username) + '"><label>О себе</label><textarea id="editBio">' + esc(state.user.bio || '') + '</textarea><button class="btn-primary" onclick="saveProfile()">Сохранить</button><button class="btn-primary" style="background:rgba(255,255,255,0.1)" onclick="closeModal()">Отмена</button></div>');
 }
 async function saveProfile() {
   const fd = new FormData();
@@ -379,45 +359,19 @@ async function saveProfile() {
   try { const d = await api('/profile', { method: 'POST', body: fd }); state.user = d.user; renderMyProfile(); closeModal(); } catch (e) { alert(e.message); }
 }
 function showSettings() {
-  openModal(`
-    <h3>Настройки</h3>
-    <div class="menu-list">
-      <button class="menu-item">🌙 Тёмная тема (вкл)</button>
-      <button class="menu-item">🔔 Уведомления (вкл)</button>
-      <button class="menu-item">🔊 Звуки (вкл)</button>
-      <button class="menu-item">🛡️ Приватность</button>
-      <button class="menu-item">🌐 Язык: Русский</button>
-      <button class="menu-item">📱 Данные и память</button>
-      <button class="menu-item">❓ Помощь</button>
-      <button class="menu-item danger" onclick="deleteAcc()">🗑️ Удалить аккаунт</button>
-      <button class="menu-item" onclick="closeModal()">Закрыть</button>
-    </div>
-  `);
+  openModal('<h3>Настройки</h3><div class="menu-list"><button class="menu-item">🌙 Тёмная тема (вкл)</button><button class="menu-item">🔔 Уведомления (вкл)</button><button class="menu-item">🔊 Звуки (вкл)</button><button class="menu-item">🛡️ Приватность</button><button class="menu-item">🌐 Язык: Русский</button><button class="menu-item">📱 Данные и память</button><button class="menu-item">❓ Помощь</button><button class="menu-item danger" onclick="deleteAcc()">🗑️ Удалить аккаунт</button><button class="menu-item" onclick="closeModal()">Закрыть</button></div>');
 }
 async function deleteAcc() { if(confirm('Удалить аккаунт?')) { await api('/me', {method:'DELETE'}); localStorage.clear(); location.reload(); } }
 function logout() { localStorage.clear(); location.reload(); }
 
 function showUser(id) {
   api('/user/' + id).then(d => {
-    openModal(`
-      <h3>Профиль</h3>
-      <div style="text-align:center;margin:15px 0;">${avatarHtml(d.user, 'avatar')}<h2>${esc(d.user.name)}</h2><div style="color:var(--sub)">@${d.user.username}</div></div>
-      <p style="text-align:center">${esc(d.user.bio || '')}</p>
-      <div style="margin-top:20px"><button class="btn-primary" style="width:100%" onclick="startDm('${d.user.id}')">Написать</button></div>
-      <button class="btn-primary" style="background:rgba(255,255,255,0.1);width:100%;margin-top:10px" onclick="closeModal()">Закрыть</button>
-    `);
+    openModal('<h3>Профиль</h3><div style="text-align:center;margin:15px 0;">' + avatarHtml(d.user, 'avatar') + '<h2>' + esc(d.user.name) + '</h2><div style="color:var(--sub)">@' + d.user.username + '</div></div><p style="text-align:center">' + esc(d.user.bio || '') + '</p><div style="margin-top:20px"><button class="btn-primary" style="width:100%" onclick="startDm(\'' + d.user.id + '\')">Написать</button></div><button class="btn-primary" style="background:rgba(255,255,255,0.1);width:100%;margin-top:10px" onclick="closeModal()">Закрыть</button>');
   });
 }
 
 function showNewChatMenu() {
-  openModal(`
-    <h3>Создать</h3>
-    <div class="menu-list">
-      <button class="menu-item" onclick="createChat('group')">👥 Новая группа</button>
-      <button class="menu-item" onclick="createChat('channel')">📢 Новый канал</button>
-      <button class="menu-item" onclick="closeModal()">Закрыть</button>
-    </div>
-  `);
+  openModal('<h3>Создать</h3><div class="menu-list"><button class="menu-item" onclick="createChat(\'group\')">👥 Новая группа</button><button class="menu-item" onclick="createChat(\'channel\')">📢 Новый канал</button><button class="menu-item" onclick="closeModal()">Закрыть</button></div>');
 }
 async function createChat(type) {
   const name = prompt(type === 'group' ? 'Название группы:' : 'Название канала:');
@@ -435,7 +389,8 @@ if (state.token) { api('/me').then(d => { state.user = d.user; enterApp(); }).ca
 </script>
 </body>
 </html>
-  `);
-});
+`;
+
+app.get('/', (req, res) => res.send(htmlCode));
 
 server.listen(process.env.PORT || 3000, () => console.log('Server running'));
